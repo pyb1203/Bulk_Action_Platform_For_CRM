@@ -2,10 +2,10 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    APP_NAME: str = "Shipmnts Bulk Action Platform"
+    APP_NAME: str = "Bulk Action Platform"
     DEBUG: bool = False
 
-    DATABASE_URL: str = "postgresql+asyncpg://postgres:postgres@localhost:5432/shipmnts_bulk"
+    DATABASE_URL: str = "postgresql+asyncpg://postgres:postgres@localhost:5432/bulk"
     DB_POOL_SIZE: int = 5
     DB_MAX_OVERFLOW: int = 5
 
