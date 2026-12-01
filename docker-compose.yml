@@ -5,23 +5,23 @@ services:
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
-      POSTGRES_DB: ${POSTGRES_DB:-bulk}
+      POSTGRES_DB: ${POSTGRES_DB:-bulk_action_platform_db}
     ports:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-bulk}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-bulk_action_platform_db}"]
       interval: 5s
       timeout: 5s
       retries: 10
 
   migrate:
     build: .
-    container_name: bulk_platform_migrate
+    container_name: bulk_action_platform_migrate
     command: alembic upgrade head
     environment:
-      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-bulk}
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-bulk_action_platform_db}
     depends_on:
       db:
         condition: service_healthy
@@ -29,14 +29,14 @@ services:
 
   api:
     build: .
-    container_name: bulk_platform_api
-    command: uvicorn app.main:app --host 0.0.0.0 --port 8000
+    container_name: bulk_action_platform_api
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
     ports:
       - "8000:8000"
     environment:
       APP_NAME: ${APP_NAME:-Bulk Action Platform}
       DEBUG: ${DEBUG:-false}
-      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-bulk}
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-bulk_action_platform_db}
       DB_POOL_SIZE: ${DB_POOL_SIZE:-5}
       DB_MAX_OVERFLOW: ${DB_MAX_OVERFLOW:-5}
       DEFAULT_BATCH_SIZE: ${DEFAULT_BATCH_SIZE:-1000}
@@ -49,17 +49,43 @@ services:
 
   worker:
     build: .
-    command: taskiq worker app.core.broker:broker app.workers.tasks
+    command: >
+      taskiq worker app.core.broker:broker
+      --tasks-pattern "**/*_tasks.py"
+      --fs-discover
+      --ack-type when_executed
     environment:
       APP_NAME: ${APP_NAME:-Bulk Action Platform}
       DEBUG: ${DEBUG:-false}
-      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-bulk}
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-bulk_action_platform_db}
       DB_POOL_SIZE: ${DB_POOL_SIZE:-5}
       DB_MAX_OVERFLOW: ${DB_MAX_OVERFLOW:-5}
       DEFAULT_BATCH_SIZE: ${DEFAULT_BATCH_SIZE:-1000}
       DEFAULT_RATE_LIMIT_PER_MIN: ${DEFAULT_RATE_LIMIT_PER_MIN:-10000}
     deploy:
       replicas: 4
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+  scheduler:
+    build: .
+    container_name: bulk_action_platform_scheduler
+    command: >
+      taskiq scheduler app.core.broker:scheduler
+      --tasks-pattern "**/*_tasks.py"
+      --fs-discover
+      --skip-first-run
+    environment:
+      APP_NAME: ${APP_NAME:-Bulk Action Platform}
+      DEBUG: ${DEBUG:-false}
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-bulk_action_platform_db}
+      DB_POOL_SIZE: ${DB_POOL_SIZE:-5}
+      DB_MAX_OVERFLOW: ${DB_MAX_OVERFLOW:-5}
+      DEFAULT_BATCH_SIZE: ${DEFAULT_BATCH_SIZE:-1000}
+      DEFAULT_RATE_LIMIT_PER_MIN: ${DEFAULT_RATE_LIMIT_PER_MIN:-10000}
     depends_on:
       db:
         condition: service_healthy
