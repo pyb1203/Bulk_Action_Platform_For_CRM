@@ -16,8 +16,7 @@ def get_asyncpg_dsn() -> str:
 
 ASYNCPG_DSN = get_asyncpg_dsn()
 
-result_backend = AsyncpgResultBackend(dsn=ASYNCPG_DSN)
-
+result_backend = AsyncpgResultBackend(dsn=ASYNCPG_DSN, min_size=1, max_size=3)
 broker = AsyncpgBroker(dsn=ASYNCPG_DSN).with_result_backend(result_backend)
 
 schedule_source = AsyncpgScheduleSource(dsn=ASYNCPG_DSN)

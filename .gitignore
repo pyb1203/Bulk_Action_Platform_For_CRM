@@ -12,7 +12,7 @@ venv/
 env/
 
 # Environment variables
-.env
+*.env
 .env.*
 !.env.example
 
@@ -27,3 +27,7 @@ Thumbs.db
 .ruff_cache/
 .coverage
 htmlcov/
+
+# Local docs & agent skills
+.agents/
+docs/

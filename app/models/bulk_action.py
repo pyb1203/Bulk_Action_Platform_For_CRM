@@ -31,6 +31,11 @@ class BulkActionStatus(str, enum.Enum):
     CANCELLED = "cancelled"
 
 
+class BulkActionDataSource(str, enum.Enum):
+    CSV_UPLOAD = "csv_upload"
+    API_REQUEST = "api_request"
+
+
 class BatchStatus(str, enum.Enum):
     PENDING = "pending"
     PROCESSING = "processing"
@@ -52,17 +57,37 @@ class BulkAction(TimestampMixin, Base):
         UUID(as_uuid=True), ForeignKey("accounts.id", ondelete="CASCADE"), nullable=False, index=True
     )
 
-    entity_type: Mapped[EntityType] = mapped_column(Enum(EntityType, name="entity_type_enum"), nullable=False)
-    action_type: Mapped[ActionType] = mapped_column(Enum(ActionType, name="action_type_enum"), nullable=False)
+    entity_type: Mapped[EntityType] = mapped_column(
+        Enum(EntityType, name="entity_type_enum", values_callable=lambda obj: [e.value for e in obj]),
+        nullable=False,
+    )
+    action_type: Mapped[ActionType] = mapped_column(
+        Enum(ActionType, name="action_type_enum", values_callable=lambda obj: [e.value for e in obj]),
+        nullable=False,
+    )
     status: Mapped[BulkActionStatus] = mapped_column(
-        Enum(BulkActionStatus, name="bulk_action_status_enum"),
+        Enum(
+            BulkActionStatus,
+            name="bulk_action_status_enum",
+            values_callable=lambda obj: [e.value for e in obj],
+        ),
         default=BulkActionStatus.QUEUED,
         nullable=False,
         index=True,
     )
 
-    payload: Mapped[dict] = mapped_column(JSONB, default=dict, nullable=False)
+    data_source: Mapped[BulkActionDataSource] = mapped_column(
+        Enum(
+            BulkActionDataSource,
+            name="data_source_enum",
+            values_callable=lambda obj: [e.value for e in obj],
+        ),
+        nullable=False,
+    )
+    payload: Mapped[dict | None] = mapped_column(JSONB, default=None, nullable=True)
     filter_criteria: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    s3_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    deduplicate_by: Mapped[str | None] = mapped_column(String(100), nullable=True)
 
     total_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     processed_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
@@ -89,7 +114,9 @@ class BulkActionBatch(Base):
     )
     batch_number: Mapped[int] = mapped_column(Integer, nullable=False)
     status: Mapped[BatchStatus] = mapped_column(
-        Enum(BatchStatus, name="batch_status_enum"), default=BatchStatus.PENDING, nullable=False
+        Enum(BatchStatus, name="batch_status_enum", values_callable=lambda obj: [e.value for e in obj]),
+        default=BatchStatus.PENDING,
+        nullable=False,
     )
 
     taskiq_task_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
@@ -113,13 +140,16 @@ class BulkActionLog(Base):
     bulk_action_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("bulk_actions.id", ondelete="CASCADE"), nullable=False
     )
-    batch_id: Mapped[uuid.UUID | None] = mapped_column(
+    bulk_action_batch_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("bulk_action_batches.id", ondelete="SET NULL"), nullable=True
     )
 
     # Single polymorphic reference: UUID string for DB rows or email/row index for CSV inputs
     entity_ref: Mapped[str | None] = mapped_column(String(320), nullable=True)
-    status: Mapped[LogStatus] = mapped_column(Enum(LogStatus, name="log_status_enum"), nullable=False)
+    status: Mapped[LogStatus] = mapped_column(
+        Enum(LogStatus, name="log_status_enum", values_callable=lambda obj: [e.value for e in obj]),
+        nullable=False,
+    )
     reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     details: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     created_at: Mapped[datetime] = mapped_column(

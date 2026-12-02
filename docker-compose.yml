@@ -2,16 +2,14 @@ services:
   db:
     image: postgres:16-alpine
     container_name: bulk_action_platform_db
-    environment:
-      POSTGRES_USER: ${POSTGRES_USER:-postgres}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
-      POSTGRES_DB: ${POSTGRES_DB:-bulk_action_platform_db}
+    env_file:
+      - local_app.env
     ports:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-bulk_action_platform_db}"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-postgres} -d $${POSTGRES_DB:-bulk_action_platform_db}"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -20,8 +18,8 @@ services:
     build: .
     container_name: bulk_action_platform_migrate
     command: alembic upgrade head
-    environment:
-      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-bulk_action_platform_db}
+    env_file:
+      - local_app.env
     depends_on:
       db:
         condition: service_healthy
@@ -33,14 +31,8 @@ services:
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
     ports:
       - "8000:8000"
-    environment:
-      APP_NAME: ${APP_NAME:-Bulk Action Platform}
-      DEBUG: ${DEBUG:-false}
-      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-bulk_action_platform_db}
-      DB_POOL_SIZE: ${DB_POOL_SIZE:-5}
-      DB_MAX_OVERFLOW: ${DB_MAX_OVERFLOW:-5}
-      DEFAULT_BATCH_SIZE: ${DEFAULT_BATCH_SIZE:-1000}
-      DEFAULT_RATE_LIMIT_PER_MIN: ${DEFAULT_RATE_LIMIT_PER_MIN:-10000}
+    env_file:
+      - local_app.env
     depends_on:
       db:
         condition: service_healthy
@@ -54,16 +46,10 @@ services:
       --tasks-pattern "**/*_tasks.py"
       --fs-discover
       --ack-type when_executed
-    environment:
-      APP_NAME: ${APP_NAME:-Bulk Action Platform}
-      DEBUG: ${DEBUG:-false}
-      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-bulk_action_platform_db}
-      DB_POOL_SIZE: ${DB_POOL_SIZE:-5}
-      DB_MAX_OVERFLOW: ${DB_MAX_OVERFLOW:-5}
-      DEFAULT_BATCH_SIZE: ${DEFAULT_BATCH_SIZE:-1000}
-      DEFAULT_RATE_LIMIT_PER_MIN: ${DEFAULT_RATE_LIMIT_PER_MIN:-10000}
+    env_file:
+      - local_app.env
     deploy:
-      replicas: 4
+      replicas: 2
     depends_on:
       db:
         condition: service_healthy
@@ -78,19 +64,27 @@ services:
       --tasks-pattern "**/*_tasks.py"
       --fs-discover
       --skip-first-run
-    environment:
-      APP_NAME: ${APP_NAME:-Bulk Action Platform}
-      DEBUG: ${DEBUG:-false}
-      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-bulk_action_platform_db}
-      DB_POOL_SIZE: ${DB_POOL_SIZE:-5}
-      DB_MAX_OVERFLOW: ${DB_MAX_OVERFLOW:-5}
-      DEFAULT_BATCH_SIZE: ${DEFAULT_BATCH_SIZE:-1000}
-      DEFAULT_RATE_LIMIT_PER_MIN: ${DEFAULT_RATE_LIMIT_PER_MIN:-10000}
+    env_file:
+      - local_app.env
     depends_on:
       db:
         condition: service_healthy
       migrate:
         condition: service_completed_successfully
 
+  localstack:
+    container_name: localstack-main
+    image: localstack/localstack
+    ports:
+      - '127.0.0.1:4566:4566' # LocalStack Gateway
+      - '127.0.0.1:4510-4559:4510-4559' # external services port range
+      - '127.0.0.1:443:443' # LocalStack HTTPS Gateway
+    env_file:
+      - local_app.env
+    volumes:
+      - localstack_data:/var/lib/localstack
+      - '/var/run/docker.sock:/var/run/docker.sock'
+
 volumes:
   postgres_data:
+  localstack_data:
